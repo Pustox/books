@@ -1,0 +1,495 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, viewport-fit=cover">
+<title>Книжный трекер</title>
+
+<!-- PWA / iPhone -->
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="Книги">
+<meta name="theme-color" content="#F5F0E8">
+
+<!-- Иконка для экрана домой (base64 SVG → PNG-like) -->
+<link rel="apple-touch-icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 180 180'%3E%3Crect width='180' height='180' rx='40' fill='%23F5F0E8'/%3E%3Crect x='38' y='44' width='34' height='92' rx='5' fill='%23C4501A'/%3E%3Crect x='76' y='36' width='34' height='100' rx='5' fill='%231A1612'/%3E%3Crect x='114' y='50' width='34' height='86' rx='5' fill='%231A4A7A'/%3E%3C/svg%3E">
+
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,300;0,9..144,500;1,9..144,300&family=DM+Sans:wght@400;500&display=swap" rel="stylesheet">
+<style>
+:root {
+  --bg: #F5F0E8;
+  --surface: #FDFAF4;
+  --surface2: #EDE8DC;
+  --ink: #1A1612;
+  --ink2: #6B6560;
+  --ink3: #A09B95;
+  --accent: #C4501A;
+  --accent-light: #F5E6DF;
+  --blue: #1A4A7A;
+  --blue-light: #DFE9F5;
+  --green: #2A5E3A;
+  --green-light: #DDF0E4;
+  --border: rgba(26,22,18,0.1);
+  --radius: 16px;
+  --radius-sm: 10px;
+}
+* { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+html, body { height: 100%; background: var(--bg); }
+body { font-family: 'DM Sans', sans-serif; color: var(--ink); overscroll-behavior: none; }
+
+.app { max-width: 480px; margin: 0 auto; min-height: 100vh; display: flex; flex-direction: column; }
+
+/* HEADER — отступ под статус-бар / Dynamic Island */
+.header { padding: calc(env(safe-area-inset-top) + 16px) 20px 0; }
+.header h1 { font-family: 'Fraunces', serif; font-size: 32px; font-weight: 300; color: var(--ink); letter-spacing: -0.5px; }
+.header h1 span { font-style: italic; color: var(--accent); }
+
+/* TAB BAR */
+.tab-bar { display: flex; gap: 4px; padding: 16px 20px 0; overflow-x: auto; scrollbar-width: none; }
+.tab-bar::-webkit-scrollbar { display: none; }
+.tab-btn { flex-shrink: 0; padding: 8px 16px; border-radius: 20px; font-size: 13px; font-weight: 500; font-family: 'DM Sans', sans-serif; border: 1px solid var(--border); background: transparent; color: var(--ink2); cursor: pointer; transition: all .2s; }
+.tab-btn.active { background: var(--ink); color: var(--bg); border-color: var(--ink); }
+
+/* CONTENT */
+.content { flex: 1; padding: 16px 20px calc(env(safe-area-inset-bottom) + 100px); }
+
+.tab-pane { display: none; }
+.tab-pane.active { display: block; }
+
+/* FILTER CHIPS */
+.chips { display: flex; gap: 8px; margin-bottom: 16px; overflow-x: auto; scrollbar-width: none; padding-bottom: 2px; }
+.chips::-webkit-scrollbar { display: none; }
+.chip { flex-shrink: 0; padding: 5px 14px; border-radius: 16px; font-size: 12px; font-weight: 500; border: 1px solid var(--border); background: var(--surface); color: var(--ink2); cursor: pointer; transition: all .15s; }
+.chip.active { background: var(--accent); color: white; border-color: var(--accent); }
+
+/* BOOK CARDS */
+.book-card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 16px; margin-bottom: 12px; transition: transform .1s; }
+.book-card:active { transform: scale(0.99); }
+.book-top { display: flex; align-items: flex-start; gap: 12px; margin-bottom: 12px; }
+.book-spine { width: 36px; height: 52px; border-radius: 4px; flex-shrink: 0; display: flex; align-items: center; justify-content: center; font-size: 18px; }
+.book-info { flex: 1; min-width: 0; }
+.book-title { font-family: 'Fraunces', serif; font-size: 16px; font-weight: 500; color: var(--ink); line-height: 1.3; margin-bottom: 3px; }
+.book-author { font-size: 12px; color: var(--ink3); }
+.status-pill { padding: 4px 10px; border-radius: 12px; font-size: 11px; font-weight: 500; white-space: nowrap; flex-shrink: 0; }
+.pill-reading { background: var(--blue-light); color: var(--blue); }
+.pill-done { background: var(--green-light); color: var(--green); }
+.pill-want { background: var(--surface2); color: var(--ink2); }
+
+/* PROGRESS */
+.progress-wrap { margin-bottom: 12px; }
+.progress-meta { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 6px; }
+.progress-pages { font-size: 12px; color: var(--ink3); }
+.progress-pct { font-family: 'Fraunces', serif; font-size: 18px; font-weight: 300; color: var(--ink); }
+.bar-track { height: 4px; background: var(--surface2); border-radius: 2px; overflow: hidden; }
+.bar-fill { height: 100%; background: var(--ink); border-radius: 2px; transition: width .4s ease; }
+
+.deadline-box { background: var(--blue-light); border-radius: var(--radius-sm); padding: 8px 12px; margin-bottom: 10px; }
+.deadline-box p { font-size: 12px; color: var(--blue); line-height: 1.4; }
+.deadline-box strong { font-weight: 500; }
+
+.book-actions { display: flex; gap: 8px; }
+.btn-sm { flex: 1; padding: 8px; font-size: 12px; font-weight: 500; font-family: 'DM Sans', sans-serif; border: 1px solid var(--border); border-radius: var(--radius-sm); background: transparent; color: var(--ink2); cursor: pointer; transition: all .15s; }
+.btn-sm:hover { background: var(--surface2); }
+.btn-sm.danger { color: var(--accent); border-color: rgba(196,80,26,0.2); }
+
+/* EMPTY STATE */
+.empty { text-align: center; padding: 60px 20px; }
+.empty-icon { font-size: 48px; margin-bottom: 12px; }
+.empty p { font-size: 14px; color: var(--ink3); line-height: 1.5; }
+
+/* ADD FORM */
+.form-section { margin-bottom: 20px; }
+.form-label { font-size: 12px; font-weight: 500; color: var(--ink2); text-transform: uppercase; letter-spacing: 0.5px; display: block; margin-bottom: 6px; }
+input[type=text], input[type=number], input[type=date], select, textarea {
+  width: 100%; padding: 12px 14px; border: 1px solid var(--border); border-radius: var(--radius-sm);
+  font-size: 15px; font-family: 'DM Sans', sans-serif; color: var(--ink); background: var(--surface);
+  outline: none; transition: border-color .15s; appearance: none; -webkit-appearance: none;
+}
+input:focus, select:focus, textarea:focus { border-color: var(--ink); }
+textarea { resize: vertical; min-height: 90px; line-height: 1.5; }
+.form-row { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.btn-add { width: 100%; padding: 14px; font-size: 15px; font-weight: 500; font-family: 'DM Sans', sans-serif; background: var(--ink); color: var(--bg); border: none; border-radius: var(--radius-sm); cursor: pointer; transition: opacity .15s; margin-top: 8px; }
+.btn-add:hover { opacity: 0.85; }
+
+/* NOTES */
+.note-card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 14px; margin-bottom: 10px; }
+.note-header { display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 8px; }
+.note-book-name { font-size: 11px; font-weight: 500; color: var(--accent); text-transform: uppercase; letter-spacing: 0.3px; }
+.note-del { background: none; border: none; font-size: 18px; color: var(--ink3); cursor: pointer; line-height: 1; padding: 0; }
+.note-text { font-size: 14px; color: var(--ink); line-height: 1.55; }
+.note-page { font-size: 11px; color: var(--ink3); margin-top: 6px; }
+
+/* STATS */
+.stats-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 24px; }
+.stat-card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 16px; }
+.stat-label { font-size: 11px; font-weight: 500; color: var(--ink3); text-transform: uppercase; letter-spacing: 0.4px; margin-bottom: 6px; }
+.stat-val { font-family: 'Fraunces', serif; font-size: 28px; font-weight: 300; color: var(--ink); }
+.section-head { font-family: 'Fraunces', serif; font-size: 18px; font-weight: 300; margin-bottom: 12px; color: var(--ink); }
+
+/* MODAL */
+.overlay { display: none; position: fixed; inset: 0; background: rgba(26,22,18,0.5); z-index: 200; align-items: flex-end; justify-content: center; }
+.overlay.open { display: flex; }
+.sheet { background: var(--surface); border-radius: var(--radius) var(--radius) 0 0; padding: 20px 20px calc(env(safe-area-inset-bottom) + 20px); width: 100%; max-width: 480px; max-height: 85vh; overflow-y: auto; animation: slideUp .25s ease; }
+@keyframes slideUp { from { transform: translateY(100%); } to { transform: translateY(0); } }
+.sheet-handle { width: 36px; height: 4px; background: var(--border); border-radius: 2px; margin: 0 auto 16px; }
+.sheet-title { font-family: 'Fraunces', serif; font-size: 20px; font-weight: 300; margin-bottom: 16px; }
+
+/* NOTE ADD FAB */
+.fab { position: fixed; bottom: calc(env(safe-area-inset-bottom) + 24px); right: 24px; width: 52px; height: 52px; background: var(--ink); color: var(--bg); border: none; border-radius: 50%; font-size: 24px; cursor: pointer; display: flex; align-items: center; justify-content: center; box-shadow: 0 4px 16px rgba(26,22,18,0.2); z-index: 50; transition: transform .15s; }
+.fab:active { transform: scale(0.93); }
+</style>
+</head>
+<body>
+<div class="app">
+  <div class="header">
+    <h1>Мои <span>книги</span></h1>
+  </div>
+
+  <div class="tab-bar">
+    <button class="tab-btn active" onclick="switchTab('library',this)">Библиотека</button>
+    <button class="tab-btn" onclick="switchTab('notes',this)">Заметки</button>
+    <button class="tab-btn" onclick="switchTab('stats',this)">Статистика</button>
+    <button class="tab-btn" onclick="switchTab('add',this)">+ Книга</button>
+  </div>
+
+  <div class="content">
+
+    <!-- LIBRARY -->
+    <div class="tab-pane active" id="tab-library">
+      <div class="chips">
+        <button class="chip active" onclick="filterBooks('all',this)">Все</button>
+        <button class="chip" onclick="filterBooks('reading',this)">Читаю</button>
+        <button class="chip" onclick="filterBooks('done',this)">Прочитано</button>
+        <button class="chip" onclick="filterBooks('want',this)">Хочу прочитать</button>
+      </div>
+      <div id="book-list"></div>
+    </div>
+
+    <!-- NOTES -->
+    <div class="tab-pane" id="tab-notes">
+      <div id="notes-list"></div>
+      <button class="fab" onclick="openNoteSheet()" title="Добавить заметку">+</button>
+    </div>
+
+    <!-- STATS -->
+    <div class="tab-pane" id="tab-stats">
+      <div class="stats-grid" id="stats-grid"></div>
+      <p class="section-head">Сейчас читаю</p>
+      <div id="reading-now"></div>
+    </div>
+
+    <!-- ADD BOOK -->
+    <div class="tab-pane" id="tab-add">
+      <div class="form-section">
+        <label class="form-label">Название *</label>
+        <input id="f-title" type="text" placeholder="Мастер и Маргарита">
+      </div>
+      <div class="form-section">
+        <label class="form-label">Автор</label>
+        <input id="f-author" type="text" placeholder="Михаил Булгаков">
+      </div>
+      <div class="form-section">
+        <label class="form-label">Статус</label>
+        <select id="f-status">
+          <option value="want">Хочу прочитать</option>
+          <option value="reading">Читаю сейчас</option>
+          <option value="done">Уже прочитал</option>
+        </select>
+      </div>
+      <div class="form-row form-section">
+        <div>
+          <label class="form-label">Текущая стр.</label>
+          <input id="f-page" type="number" placeholder="0" min="0">
+        </div>
+        <div>
+          <label class="form-label">Всего стр.</label>
+          <input id="f-total" type="number" placeholder="320" min="1">
+        </div>
+      </div>
+      <div class="form-section">
+        <label class="form-label">Дедлайн (необязательно)</label>
+        <input id="f-deadline" type="date">
+      </div>
+      <button class="btn-add" onclick="addBook()">Добавить книгу</button>
+    </div>
+
+  </div>
+</div>
+
+<!-- PROGRESS SHEET -->
+<div class="overlay" id="progress-sheet" onclick="outsideClose(event,'progress-sheet')">
+  <div class="sheet">
+    <div class="sheet-handle"></div>
+    <p class="sheet-title">Обновить прогресс</p>
+    <input type="hidden" id="ps-id">
+    <div class="form-section">
+      <label class="form-label">Текущая страница</label>
+      <input id="ps-page" type="number" min="0">
+    </div>
+    <div class="form-section">
+      <label class="form-label">Всего страниц</label>
+      <input id="ps-total" type="number" min="1">
+    </div>
+    <div class="form-section">
+      <label class="form-label">Дедлайн</label>
+      <input id="ps-deadline" type="date">
+    </div>
+    <button class="btn-add" onclick="saveProgress()">Сохранить</button>
+  </div>
+</div>
+
+<!-- NOTE SHEET -->
+<div class="overlay" id="note-sheet" onclick="outsideClose(event,'note-sheet')">
+  <div class="sheet">
+    <div class="sheet-handle"></div>
+    <p class="sheet-title">Новая заметка</p>
+    <div class="form-section">
+      <label class="form-label">Книга</label>
+      <select id="ns-book"></select>
+    </div>
+    <div class="form-section">
+      <label class="form-label">Страница (необязательно)</label>
+      <input id="ns-page" type="number" min="1" placeholder="">
+    </div>
+    <div class="form-section">
+      <label class="form-label">Цитата или заметка</label>
+      <textarea id="ns-text" placeholder="Напишите мысль или цитату..."></textarea>
+    </div>
+    <button class="btn-add" onclick="saveNote()">Сохранить</button>
+  </div>
+</div>
+
+<script>
+let books = JSON.parse(localStorage.getItem('bt2_books') || '[]');
+let notes = JSON.parse(localStorage.getItem('bt2_notes') || '[]');
+let currentFilter = 'all';
+let currentTab = 'library';
+
+const SPINES = ['#C4501A','#1A4A7A','#2A5E3A','#7A3A1A','#4A1A7A','#1A6A6A','#8B3A52'];
+const EMOJIS = ['📖','📚','✨','🌿','🔥','🌊','🎭','🌙','⚡','🦋'];
+
+function uid() { return Date.now().toString(36) + Math.random().toString(36).slice(2,7); }
+function save() {
+  localStorage.setItem('bt2_books', JSON.stringify(books));
+  localStorage.setItem('bt2_notes', JSON.stringify(notes));
+}
+
+function daysUntil(d) {
+  if (!d) return null;
+  const diff = new Date(d) - new Date(new Date().toDateString());
+  return Math.ceil(diff / 86400000);
+}
+function ppd(b) {
+  if (!b.total || !b.deadline) return null;
+  const rem = b.total - (b.page || 0);
+  const days = daysUntil(b.deadline);
+  if (!days || days <= 0 || rem <= 0) return null;
+  return Math.ceil(rem / days);
+}
+function spineBg(id) {
+  let h = 0; for (let c of id) h = (h * 31 + c.charCodeAt(0)) & 0xFFFFFF;
+  return SPINES[Math.abs(h) % SPINES.length];
+}
+function spineEmoji(id) {
+  let h = 0; for (let c of id) h = (h * 17 + c.charCodeAt(0)) & 0xFF;
+  return EMOJIS[Math.abs(h) % EMOJIS.length];
+}
+
+function renderBooks() {
+  const el = document.getElementById('book-list');
+  const list = currentFilter === 'all' ? books : books.filter(b => b.status === currentFilter);
+  if (!list.length) {
+    el.innerHTML = `<div class="empty"><div class="empty-icon">📚</div><p>Книг пока нет.<br>Добавьте первую через вкладку «+ Книга»</p></div>`;
+    return;
+  }
+  el.innerHTML = list.map(b => {
+    const pct = b.total ? Math.min(100, Math.round((b.page||0)/b.total*100)) : 0;
+    const pills = {reading:'pill-reading',done:'pill-done',want:'pill-want'};
+    const labels = {reading:'Читаю',done:'Прочитано',want:'Хочу прочитать'};
+    const rate = ppd(b);
+    const days = daysUntil(b.deadline);
+    const bg = spineBg(b.id);
+    const em = spineEmoji(b.id);
+    return `<div class="book-card">
+      <div class="book-top">
+        <div class="book-spine" style="background:${bg}">${em}</div>
+        <div class="book-info">
+          <div class="book-title">${b.title}</div>
+          ${b.author ? `<div class="book-author">${b.author}</div>` : ''}
+        </div>
+        <span class="status-pill ${pills[b.status]}">${labels[b.status]}</span>
+      </div>
+      ${b.status !== 'want' && b.total ? `
+        <div class="progress-wrap">
+          <div class="progress-meta">
+            <span class="progress-pages">${b.page||0} / ${b.total} стр.</span>
+            <span class="progress-pct">${pct}%</span>
+          </div>
+          <div class="bar-track"><div class="bar-fill" style="width:${pct}%"></div></div>
+        </div>
+        ${rate ? `<div class="deadline-box"><p>Осталось <strong>${days} дн.</strong> — читайте по <strong>${rate} стр/день</strong></p></div>` : ''}
+      ` : ''}
+      <div class="book-actions">
+        <button class="btn-sm" onclick="openProgressSheet('${b.id}')">Прогресс</button>
+        <button class="btn-sm" onclick="cycleStatus('${b.id}')">Статус</button>
+        <button class="btn-sm danger" onclick="delBook('${b.id}')">Удалить</button>
+      </div>
+    </div>`;
+  }).join('');
+}
+
+function renderNotes() {
+  const el = document.getElementById('notes-list');
+  if (!notes.length) {
+    el.innerHTML = `<div class="empty"><div class="empty-icon">✏️</div><p>Заметок пока нет.<br>Нажмите + чтобы добавить</p></div>`;
+    return;
+  }
+  el.innerHTML = [...notes].reverse().map(n => {
+    const book = books.find(b => b.id === n.bookId);
+    return `<div class="note-card">
+      <div class="note-header">
+        <span class="note-book-name">${book ? book.title : '—'}</span>
+        <button class="note-del" onclick="delNote('${n.id}')">×</button>
+      </div>
+      <div class="note-text">${n.text}</div>
+      ${n.page ? `<div class="note-page">стр. ${n.page}</div>` : ''}
+    </div>`;
+  }).join('');
+}
+
+function renderStats() {
+  const done = books.filter(b => b.status==='done').length;
+  const reading = books.filter(b => b.status==='reading').length;
+  const pagesRead = books.reduce((s,b) => s+(b.page||0), 0);
+  const totalNotes = notes.length;
+  document.getElementById('stats-grid').innerHTML = `
+    <div class="stat-card"><div class="stat-label">Всего книг</div><div class="stat-val">${books.length}</div></div>
+    <div class="stat-card"><div class="stat-label">Прочитано</div><div class="stat-val">${done}</div></div>
+    <div class="stat-card"><div class="stat-label">Читаю сейчас</div><div class="stat-val">${reading}</div></div>
+    <div class="stat-card"><div class="stat-label">Страниц прочитано</div><div class="stat-val">${pagesRead.toLocaleString('ru')}</div></div>
+  `;
+  const readingBooks = books.filter(b => b.status==='reading');
+  const el = document.getElementById('reading-now');
+  if (!readingBooks.length) { el.innerHTML = '<div class="empty" style="padding:20px 0"><p>Нет книг в процессе чтения</p></div>'; return; }
+  el.innerHTML = readingBooks.map(b => {
+    const pct = b.total ? Math.min(100, Math.round((b.page||0)/b.total*100)) : 0;
+    const rate = ppd(b);
+    const days = daysUntil(b.deadline);
+    return `<div class="book-card">
+      <div class="book-title" style="margin-bottom:10px">${b.title}</div>
+      ${b.total ? `
+        <div class="progress-meta">
+          <span class="progress-pages">${b.page||0} / ${b.total} стр.</span>
+          <span class="progress-pct">${pct}%</span>
+        </div>
+        <div class="bar-track" style="margin:6px 0 8px"><div class="bar-fill" style="width:${pct}%"></div></div>
+        ${rate ? `<div class="deadline-box"><p>Осталось <strong>${days} дн.</strong> — по <strong>${rate} стр/день</strong></p></div>` : ''}
+      ` : '<p class="progress-pages">Страницы не указаны</p>'}
+    </div>`;
+  }).join('');
+}
+
+function switchTab(name, btn) {
+  document.querySelectorAll('.tab-pane').forEach(p => p.classList.remove('active'));
+  document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+  document.getElementById('tab-'+name).classList.add('active');
+  btn.classList.add('active');
+  currentTab = name;
+  document.querySelector('.fab') && (document.querySelector('.fab').style.display = name==='notes' ? 'flex' : 'none');
+  if (name==='stats') renderStats();
+  if (name==='notes') renderNotes();
+}
+
+function filterBooks(f, el) {
+  currentFilter = f;
+  document.querySelectorAll('.chip').forEach(c => c.classList.remove('active'));
+  el.classList.add('active');
+  renderBooks();
+}
+
+function addBook() {
+  const title = document.getElementById('f-title').value.trim();
+  if (!title) { alert('Введите название книги'); return; }
+  books.push({
+    id: uid(), title,
+    author: document.getElementById('f-author').value.trim(),
+    status: document.getElementById('f-status').value,
+    page: parseInt(document.getElementById('f-page').value)||0,
+    total: parseInt(document.getElementById('f-total').value)||0,
+    deadline: document.getElementById('f-deadline').value
+  });
+  save();
+  ['f-title','f-author','f-page','f-total','f-deadline'].forEach(id => document.getElementById(id).value='');
+  document.getElementById('f-status').value='want';
+  const libBtn = document.querySelector('.tab-btn');
+  switchTab('library', libBtn);
+  renderBooks();
+}
+
+function openProgressSheet(id) {
+  const b = books.find(x => x.id===id);
+  document.getElementById('ps-id').value = id;
+  document.getElementById('ps-page').value = b.page||0;
+  document.getElementById('ps-total').value = b.total||'';
+  document.getElementById('ps-deadline').value = b.deadline||'';
+  document.getElementById('progress-sheet').classList.add('open');
+}
+
+function saveProgress() {
+  const id = document.getElementById('ps-id').value;
+  const b = books.find(x => x.id===id);
+  b.page = parseInt(document.getElementById('ps-page').value)||0;
+  b.total = parseInt(document.getElementById('ps-total').value)||0;
+  b.deadline = document.getElementById('ps-deadline').value;
+  save(); closeSheet('progress-sheet'); renderBooks();
+}
+
+function cycleStatus(id) {
+  const b = books.find(x => x.id===id);
+  const order = ['want','reading','done'];
+  b.status = order[(order.indexOf(b.status)+1)%3];
+  save(); renderBooks();
+}
+
+function delBook(id) {
+  if (!confirm('Удалить книгу и все её заметки?')) return;
+  books = books.filter(b => b.id!==id);
+  notes = notes.filter(n => n.bookId!==id);
+  save(); renderBooks();
+}
+
+function openNoteSheet() {
+  if (!books.length) { alert('Сначала добавьте хотя бы одну книгу'); return; }
+  const sel = document.getElementById('ns-book');
+  sel.innerHTML = books.map(b => `<option value="${b.id}">${b.title}</option>`).join('');
+  document.getElementById('ns-text').value='';
+  document.getElementById('ns-page').value='';
+  document.getElementById('note-sheet').classList.add('open');
+}
+
+function saveNote() {
+  const text = document.getElementById('ns-text').value.trim();
+  if (!text) { alert('Введите текст заметки'); return; }
+  notes.push({
+    id: uid(),
+    bookId: document.getElementById('ns-book').value,
+    page: parseInt(document.getElementById('ns-page').value)||0,
+    text
+  });
+  save(); closeSheet('note-sheet'); renderNotes();
+}
+
+function delNote(id) {
+  notes = notes.filter(n => n.id!==id);
+  save(); renderNotes();
+}
+
+function closeSheet(id) { document.getElementById(id).classList.remove('open'); }
+function outsideClose(e, id) { if (e.target === document.getElementById(id)) closeSheet(id); }
+
+// init
+document.querySelector('.fab').style.display = 'none';
+renderBooks();
+</script>
+</body>
+</html>
